@@ -1,66 +1,141 @@
-# 🧠 Document Q&A RAG System
-> An End-to-End Retrieval-Augmented Generation (RAG) system built from scratch.
+# Document Q&A RAG System
 
-![Python](https://img.shields.io/badge/Python-3.14-blue)
+> An end-to-end Retrieval-Augmented Generation (RAG) web application built with Flask, local sentence embeddings, a custom `numpy` vector store, and the Google Gemini API.
+
+![Python](https://img.shields.io/badge/Python-3.x-blue)
 ![Flask](https://img.shields.io/badge/Flask-3.0.3-lightgrey)
-![Gemini](https://img.shields.io/badge/Google_Gemini-Flash-orange)
-![Sentence Transformers](https://img.shields.io/badge/Sentence_Transformers-Local-green)
+![Gemini](https://img.shields.io/badge/Google_Gemini-3.5_Flash-orange)
+![Sentence Transformers](https://img.shields.io/badge/Sentence_Transformers-all--MiniLM--L6--v2-green)
 
-A portfolio project demonstrating the core mechanics of Retrieval-Augmented Generation. Instead of relying on a heavy "black-box" vector database like Pinecone or ChromaDB, this project implements a **custom, math-driven vector store** using pure `numpy` cosine similarity. 
+Instead of relying on an external vector database like Pinecone or ChromaDB, this project implements a **custom, math-driven vector store** backed by `pickle` and pure `numpy` cosine similarity. It demonstrates every stage of a RAG pipeline—document parsing, chunking, local embedding generation, vector retrieval, and grounded LLM generation—with minimal dependencies.
 
-This ensures a deep understanding of how embeddings and vector search actually work under the hood!
+---
 
-## 📸 See it in action
-*(**Note to Shubham:** Create a folder called `assets` in this project, save your working screenshot inside it as `demo.png`, and it will appear here!)*
+## Features
 
-![RAG System Demo](assets/demo.png)
+- **PDF Ingestion & Sliding-Window Chunking**: Extracts text from uploaded PDFs with `PyPDF2` and splits it into overlapping 300-word chunks (50-word overlap) to preserve context across chunk boundaries.
+- **Local Embeddings**: Uses `sentence-transformers` (`all-MiniLM-L6-v2`) to encode chunks and queries locally into 384-dimensional vectors without external embedding API calls.
+- **Custom Vector Search**: Computes cosine similarity directly with `numpy` to retrieve the top 3 most relevant chunks from `vector_store.pkl`.
+- **Grounded Answer Generation**: Sends the retrieved context and question to the Google Gemini API (`gemini-3.5-flash`) with a strict prompt instructing the model to answer only from the provided context.
+- **Source Citations**: Displays the exact source filename and chunk index for every chunk used to generate an answer.
+- **Model Inspection Utility**: Includes `test_models.py` to verify your `GEMINI_API_KEY` and list available Gemini models.
 
-## ✨ Features
-- **PDF Ingestion & Chunking**: Automatically extracts text from uploaded PDFs and chunks them using a sliding window approach to preserve context.
-- **Local Embedding**: Uses `sentence-transformers` (`all-MiniLM-L6-v2`) to convert text chunks into high-dimensional vector representations locally, saving API costs.
-- **Custom Vector Search**: Bypasses heavy ML libraries by calculating Cosine Similarity using pure `numpy` math to retrieve the most relevant chunks.
-- **LLM Grounding**: Passes retrieved chunks to the Google Gemini API to generate accurate, context-aware answers.
-- **Source Citations**: The frontend transparently displays exactly which chunks of the document were used to generate the answer.
+---
 
-## 🛠️ Tech Stack
-- **Backend**: Python, Flask
-- **Vector Math**: Numpy
-- **Embeddings**: `sentence-transformers`
-- **Generation**: Google Gemini API (`gemini-flash-latest`)
-- **Frontend**: Vanilla HTML / CSS / JavaScript
+## Tech Stack
 
-## 🚀 How to Run Locally
+- **Backend**: Python, Flask (`3.0.3`)
+- **PDF Parsing**: `PyPDF2` (`3.0.1`)
+- **Embeddings**: `sentence-transformers` (`2.7.0`, model: `all-MiniLM-L6-v2`)
+- **Vector Math & Storage**: `numpy`, Python `pickle` (`vector_store.pkl`)
+- **LLM Generation**: Google Gemini REST API (`gemini-3.5-flash` via `requests`)
+- **Frontend**: HTML, CSS, and vanilla JavaScript (`templates/index.html`)
 
-1. **Clone the repository**
+---
+
+## Project Structure
+
+```text
+rag-document-qa/
+├── app.py                # Flask app, ingestion/query routes, vector search & Gemini call
+├── ingest.py             # Standalone PDF extraction and chunking helper functions
+├── test_models.py        # Helper script to list available Gemini models for your API key
+├── requirements.txt      # Pinned Python dependencies
+├── templates/
+│   └── index.html        # Web UI for uploading PDFs and asking questions
+└── README.md
+```
+
+> At runtime, uploaded PDFs are stored in `uploads/` and indexed chunks/embeddings are persisted to `vector_store.pkl`.
+
+---
+
+## Getting Started
+
+### 1. Clone the repository
+
 ```bash
-git clone https://github.com/ShubhamSharma025/rag-document-qa.git
+git clone <your-repository-url>
 cd rag-document-qa
 ```
 
-2. **Install Dependencies**
+### 2. Create a virtual environment & install dependencies
+
+```bash
+python -m venv .venv
+```
+
+Activate the virtual environment:
+
+```powershell
+# Windows (PowerShell)
+.\.venv\Scripts\Activate.ps1
+```
+
+```bash
+# macOS / Linux
+source .venv/bin/activate
+```
+
+Install dependencies:
+
 ```bash
 pip install -r requirements.txt
 ```
 
-3. **Set your API Key**
+### 3. Set your Gemini API key
+
+Get an API key from Google AI Studio and set it as an environment variable:
+
 ```powershell
 # Windows (PowerShell)
 $env:GEMINI_API_KEY="your_google_ai_studio_key"
+```
 
-# Mac/Linux
+```bash
+# macOS / Linux
 export GEMINI_API_KEY="your_google_ai_studio_key"
 ```
 
-4. **Run the App**
+*(Optional)* Verify your API key and inspect available models:
+
+```bash
+python test_models.py
+```
+
+### 4. Run the application
+
 ```bash
 python app.py
 ```
-The server will start at `http://127.0.0.1:5000/`. Upload a document, let it process, and start asking questions!
 
-## 🧠 How it Works (Under the Hood)
-1. **Phase 1 (Parse)**: PyPDF2 extracts raw text from the uploaded document.
-2. **Phase 2 (Chunk)**: The text is split into overlapping chunks (e.g., 300 words with 50-word overlap).
-3. **Phase 3 (Embed)**: `all-MiniLM-L6-v2` runs locally to turn every chunk into a 384-dimensional vector.
-4. **Phase 4 (Store)**: The vectors and text chunks are saved locally to `vector_store.pkl`.
-5. **Phase 5 (Retrieve)**: When a question is asked, it is embedded into a vector. A custom `numpy` function calculates the **Cosine Similarity** between the question vector and all document vectors to find the Top 3 matches.
-6. **Phase 6 (Generate)**: The Top 3 chunks are injected into a strict system prompt and sent to Gemini to generate the final answer.
+Open `http://127.0.0.1:5000/` in your browser, upload a PDF document, wait for ingestion to complete, and start asking questions.
+
+---
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/` | Renders the web interface (`templates/index.html`). |
+| `GET` | `/health` | Returns `{"status": "healthy"}` (`200 OK`). |
+| `POST` | `/ingest` | Accepts a `multipart/form-data` PDF under the `file` field, chunks and embeds it, and saves it to `vector_store.pkl`. |
+| `POST` | `/query` | Accepts JSON `{"question": "..."}` and returns `{"answer": "...", "sources": [...]}` using the top 3 matching chunks. |
+
+---
+
+## How It Works (Under the Hood)
+
+1. **Parse**: `PyPDF2.PdfReader` extracts text page by page from the uploaded PDF.
+2. **Chunk**: `chunk_text` splits the extracted words into 300-word segments with a 50-word sliding overlap so sentences and concepts are not cut abruptly at boundaries.
+3. **Embed**: `SentenceTransformer('all-MiniLM-L6-v2')` encodes each chunk locally into a 384-dimensional vector.
+4. **Store**: Chunks, embeddings, and source metadata (`source`, `chunk_index`) are persisted locally in `vector_store.pkl`.
+5. **Retrieve**: Incoming questions are embedded with the same model, and `numpy` computes cosine similarity against all stored vectors to select the top 3 chunks (`k = 3`).
+6. **Generate**: The top 3 chunks are combined into a grounded prompt and sent to `gemini-3.5-flash` via the Google Generative Language API. If the answer is not present in the retrieved context, the model is instructed to respond that it does not know based on the provided documents.
+
+---
+
+## Notes & Limitations
+
+- Only PDFs with selectable/extractable text are supported (scanned image-only PDFs are not OCR'd).
+- `vector_store.pkl` is loaded into memory on each `/ingest` and `/query` request, making this design best suited for small-to-medium document collections.
