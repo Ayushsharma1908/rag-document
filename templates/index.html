@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portfolio RAG System</title>
+    <style>
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            max-width: 800px; 
+            margin: 0 auto; 
+            padding: 20px; 
+            background-color: #f3f4f6; 
+            color: #1f2937; 
+        }
+        h1 { text-align: center; color: #4f46e5; }
+        .card { 
+            background: white; 
+            padding: 24px; 
+            border-radius: 12px; 
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); 
+            margin-bottom: 24px; 
+        }
+        input[type="file"], input[type="text"] { 
+            width: 100%; 
+            padding: 12px; 
+            margin: 12px 0; 
+            border: 1px solid #d1d5db; 
+            border-radius: 6px; 
+            box-sizing: border-box; 
+        }
+        button { 
+            background-color: #4f46e5; 
+            color: white; 
+            padding: 12px 20px; 
+            border: none; 
+            border-radius: 6px; 
+            cursor: pointer; 
+            font-weight: 600; 
+            width: 100%; 
+            transition: background-color 0.2s;
+        }
+        button:hover { background-color: #4338ca; }
+        #answer-box { 
+            display: none; 
+            background: #eef2ff; 
+            padding: 20px; 
+            border-radius: 8px; 
+            border-left: 4px solid #4f46e5; 
+        }
+        .source-tag { 
+            display: inline-block; 
+            background: #e0e7ff; 
+            color: #3730a3; 
+            font-size: 13px; 
+            padding: 4px 10px; 
+            border-radius: 9999px; 
+            margin-right: 8px; 
+            margin-top: 12px; 
+            border: 1px solid #c7d2fe;
+        }
+        #loading { 
+            display: none; 
+            text-align: center; 
+            margin: 20px 0; 
+            font-style: italic; 
+            color: #6b7280; 
+        }
+    </style>
+</head>
+<body>
+
+    <h1>📚 Portfolio RAG System</h1>
+
+    <div class="card">
+        <h2>1. Knowledge Ingestion</h2>
+        <p style="font-size: 14px; color: #4b5563;">Upload a PDF document to parse, embed, and store in the local vector database.</p>
+        <input type="file" id="pdf-upload" accept=".pdf">
+        <button onclick="uploadDocument()">Ingest Document</button>
+        <p id="upload-status" style="font-size: 14px; text-align: center; margin-top: 15px;"></p>
+    </div>
+
+    <div class="card">
+        <h2>2. Query with Grounding</h2>
+        <p style="font-size: 14px; color: #4b5563;">Ask a question. The system will retrieve relevant chunks and generate an answer with citations.</p>
+        <input type="text" id="question-input" placeholder="e.g., What is the main conclusion of the paper?">
+        <button onclick="askQuestion()">Ask</button>
+    </div>
+
+    <div id="loading">Retrieving context & generating answer...</div>
+
+    <div id="answer-box" class="card">
+        <h3 style="margin-top: 0;">Answer:</h3>
+        <p id="answer-text" style="line-height: 1.6;"></p>
+        <div id="sources-container"></div>
+    </div>
+
+    <script>
+        async function uploadDocument() {
+            const fileInput = document.getElementById('pdf-upload');
+            const statusText = document.getElementById('upload-status');
+            
+            if (fileInput.files.length === 0) {
+                statusText.innerText = "⚠️ Please select a file first.";
+                statusText.style.color = "#dc2626";
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append("file", fileInput.files[0]);
+
+            statusText.innerText = "⏳ Uploading, chunking, and generating embeddings...";
+            statusText.style.color = "#2563eb";
+
+            try {
+                const response = await fetch('/ingest', { method: 'POST', body: formData });
+                const data = await response.json();
+                
+                if (response.ok) {
+                    statusText.innerText = `✅ Success! ${data.message} (${data.chunks_stored} chunks embedded and stored).`;
+                    statusText.style.color = "#16a34a";
+                } else {
+                    statusText.innerText = `❌ Error: ${data.error}`;
+                    statusText.style.color = "#dc2626";
+                }
+            } catch (error) {
+                statusText.innerText = `❌ Network request failed: ${error}`;
+                statusText.style.color = "#dc2626";
+            }
+        }
+
+        async function askQuestion() {
+            const question = document.getElementById('question-input').value;
+            const answerBox = document.getElementById('answer-box');
+            const answerText = document.getElementById('answer-text');
+            const sourcesContainer = document.getElementById('sources-container');
+            const loading = document.getElementById('loading');
+
+            if (!question) return;
+
+            answerBox.style.display = "none";
+            loading.style.display = "block";
+
+            try {
+                const response = await fetch('/query', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question })
+                });
+                
+                const data = await response.json();
+                loading.style.display = "none";
+                answerBox.style.display = "block";
+
+                if (response.ok) {
+                    answerText.innerText = data.answer;
+                    
+                    // Render source citations
+                    sourcesContainer.innerHTML = '<strong>📑 Sources cited:</strong><br>';
+                    data.sources.forEach(source => {
+                        const span = document.createElement('span');
+                        span.className = 'source-tag';
+                        span.innerText = `${source.source} (Chunk ${source.chunk_index})`;
+                        sourcesContainer.appendChild(span);
+                    });
+                } else {
+                    answerText.innerText = `❌ Error: ${data.error}`;
+                    sourcesContainer.innerHTML = '';
+                }
+            } catch (error) {
+                loading.style.display = "none";
+                answerBox.style.display = "block";
+                answerText.innerText = `❌ Network request failed: ${error}`;
+            }
+        }
+    </script>
+</body>
+</html>
